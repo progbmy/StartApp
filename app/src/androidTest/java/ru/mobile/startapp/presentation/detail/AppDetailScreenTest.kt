@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.mobile.startapp.R
 import ru.mobile.startapp.domain.App
+import ru.mobile.startapp.presentation.AppScreenshot
 import ru.mobile.startapp.testing.UiTestApps
 import ru.mobile.startapp.ui.theme.StartAppTheme
 
@@ -45,7 +46,9 @@ class AppDetailScreenTest {
         onSimilarAppClick: (App) -> Unit = {},
         onWishlistClick: () -> Unit = {},
         onFavoriteClick: () -> Unit = {},
-        onBack: () -> Unit = {}
+        onBack: () -> Unit = {},
+        screenshots: List<AppScreenshot> = emptyList(),
+        onScreenshotClick: (Int) -> Unit = {}
     ) {
         composeRule.setContent {
             StartAppTheme {
@@ -56,7 +59,9 @@ class AppDetailScreenTest {
                     onSimilarAppClick = onSimilarAppClick,
                     onWishlistClick = onWishlistClick,
                     onFavoriteClick = onFavoriteClick,
-                    onBack = onBack
+                    onBack = onBack,
+                    screenshots = screenshots,
+                    onScreenshotClick = onScreenshotClick
                 )
             }
         }
@@ -243,6 +248,30 @@ class AppDetailScreenTest {
         )
 
         composeRule.onNodeWithText(context.getString(R.string.app_details_similar))
+            .assertDoesNotExist()
+    }
+
+    // === Лента снимков (ДЗ-8, specs/screenshot-viewer.md) ===
+
+    @Test
+    fun screenshots_sectionShownWhenAppHasScreenshots() {
+        setScreen(
+            content(),
+            screenshots = listOf(
+                AppScreenshot("s1", R.drawable.screenshot_browser_1),
+                AppScreenshot("s2", R.drawable.screenshot_browser_2)
+            )
+        )
+
+        composeRule.onNodeWithText(context.getString(R.string.app_details_screenshots))
+            .assertExists()
+    }
+
+    @Test
+    fun screenshots_sectionHiddenWhenAppHasNoScreenshots() {
+        setScreen(content())
+
+        composeRule.onNodeWithText(context.getString(R.string.app_details_screenshots))
             .assertDoesNotExist()
     }
 }

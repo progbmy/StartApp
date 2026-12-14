@@ -1,6 +1,8 @@
 package ru.mobile.startapp.presentation.detail
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -47,6 +51,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +61,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import ru.mobile.startapp.R
 import ru.mobile.startapp.domain.App
+import ru.mobile.startapp.presentation.AppScreenshot
 import ru.mobile.startapp.presentation.components.LoadingState
 import ru.mobile.startapp.presentation.components.MessageState
 import ru.mobile.startapp.presentation.icon
@@ -62,6 +69,10 @@ import ru.mobile.startapp.ui.theme.StartAppTheme
 
 /**
  * Карточка приложения: состояние приходит снаружи, экран stateless.
+ *
+ * Снимки и состояние их просмотра передаются параметрами: лента миниатюр рисуется
+ * в [DetailContent], а полноэкранный [ScreenshotViewerDialog] — оверлей поверх
+ * карточки (не отдельный маршрут навигации).
  */
 @Composable
 fun AppDetailScreen(
@@ -72,6 +83,12 @@ fun AppDetailScreen(
     onWishlistClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onBack: () -> Unit,
+    screenshots: List<AppScreenshot> = emptyList(),
+    viewerState: ScreenshotViewerState = ScreenshotViewerState(),
+    onScreenshotClick: (Int) -> Unit = {},
+    onViewerNext: () -> Unit = {},
+    onViewerPrevious: () -> Unit = {},
+    onViewerClose: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val content = uiState as? AppDetailUiState.Content
@@ -106,9 +123,24 @@ fun AppDetailScreen(
                 onInstallClick = onInstallClick,
                 onSimilarAppClick = onSimilarAppClick,
                 onFavoriteClick = onFavoriteClick,
+                screenshots = screenshots,
+                onScreenshotClick = onScreenshotClick,
                 modifier = Modifier.padding(innerPadding)
             )
         }
+    }
+
+    // Полноэкранный просмотр снимков: оверлей поверх карточки, открывается тапом
+    // по миниатюре. Закрытие — кнопка «Закрыть» или системный «Назад» (Dialog).
+    if (viewerState.isOpen && screenshots.isNotEmpty()) {
+        ScreenshotViewerDialog(
+            screenshot = screenshots.getOrNull(viewerState.currentIndex),
+            index = viewerState.currentIndex,
+            total = viewerState.totalCount,
+            onClose = onViewerClose,
+            onPrevious = onViewerPrevious,
+            onNext = onViewerNext
+        )
     }
 }
 
@@ -173,8 +205,11 @@ private fun DetailToolBar(
 }
 
 /**
- * Содержимое карточки: иконка, название, описание, кнопка установки,
+ * Содержимое карточки: иконка, название, описание, снимки, кнопка установки,
  * сведения о приложении и блок «Вам может понравиться».
+ *
+ * Лента снимков показывается, только если они есть ([screenshots] непустой);
+ * тап по миниатюре зовёт [onScreenshotClick] с индексом снимка.
  */
 @Composable
 private fun DetailContent(
@@ -185,6 +220,8 @@ private fun DetailContent(
     onInstallClick: () -> Unit,
     onSimilarAppClick: (App) -> Unit,
     onFavoriteClick: () -> Unit,
+    screenshots: List<AppScreenshot> = emptyList(),
+    onScreenshotClick: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -241,6 +278,15 @@ private fun DetailContent(
             modifier = Modifier.fillMaxWidth()
         )
 
+        if (screenshots.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(20.dp))
+
+            ScreenshotsRow(
+                screenshots = screenshots,
+                onScreenshotClick = onScreenshotClick
+            )
+        }
+
         Spacer(modifier = Modifier.height(20.dp))
 
         InstallButton(
@@ -290,6 +336,94 @@ private fun DetailContent(
                 apps = similarApps,
                 onAppClick = onSimilarAppClick
             )
+        }
+    }
+}
+
+/**
+ * Лента миниатюр снимков приложения в карточке.
+ *
+ * Показывается, только если снимки есть. Тап по миниатюре открывает этот снимок
+ * на весь экран — колбэк [onScreenshotClick] получает индекс снимка.
+ */
+@Composable
+private fun ScreenshotsRow(
+    screenshots: List<AppScreenshot>,
+    onScreenshotClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.app_details_screenshots),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(screenshots) { index, screenshot ->
+                ScreenshotThumbnail(
+                    screenshot = screenshot,
+                    index = index,
+                    onClick = { onScreenshotClick(index) }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Миниатюра одного снимка: тап открывает полноэкранный просмотр.
+ *
+ * Если ресурс снимка отсутствует, показывается заглушка с иконкой «битое
+ * изображение» — сам снимок при этом остаётся доступным для открытия (в
+ * просмотре покажется ошибка загрузки с возможностью закрыть).
+ */
+@Composable
+private fun ScreenshotThumbnail(
+    screenshot: AppScreenshot,
+    index: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .width(96.dp)
+            .height(160.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        val imageRes = screenshot.imageRes
+        if (imageRes != null) {
+            Image(
+                painter = painterResource(imageRes),
+                contentDescription = stringResource(
+                    R.string.app_details_screenshot_thumbnail,
+                    index + 1
+                ),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.BrokenImage,
+                    contentDescription = stringResource(
+                        R.string.app_details_screenshot_thumbnail,
+                        index + 1
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
         }
     }
 }

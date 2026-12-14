@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -59,6 +60,20 @@ sealed interface AppDetailUiState {
 enum class AppDetailEvent { InstallStarted, InstallFinished, InstallCancelled }
 
 /**
+ * Состояние полноэкранного просмотра снимков карточки.
+ *
+ * Хранится во ViewModel, а не в Compose-состоянии экрана: просмотр — это оверлей
+ * поверх карточки, а не отдельный маршрут навигации. [currentIndex] — индекс
+ * текущего снимка (0-based), [totalCount] — сколько всего снимков (запоминается
+ * при открытии, чтобы «Следующий»/«Предыдущий» не выходили за границы).
+ */
+data class ScreenshotViewerState(
+    val isOpen: Boolean = false,
+    val currentIndex: Int = 0,
+    val totalCount: Int = 0
+)
+
+/**
  * ViewModel карточки приложения.
  *
  * [AppRepository] подставляется через Hilt DI.
@@ -95,6 +110,13 @@ class AppDetailViewModel @Inject constructor(
 
     /** Каталог целиком; null — первое значение из Room ещё не пришло. */
     private val _catalog = MutableStateFlow<List<App>?>(null)
+
+    /**
+     * Состояние полноэкранного просмотра снимков. Отдельный поток: просмотр —
+     * состояние UI поверх карточки, а не данные каталога.
+     */
+    private val _viewerState = MutableStateFlow(ScreenshotViewerState())
+    val viewerState: StateFlow<ScreenshotViewerState> = _viewerState.asStateFlow()
 
     init {
         // Подписка на данные из БД — через onEach + launchIn (требование задания):
@@ -156,6 +178,49 @@ class AppDetailViewModel @Inject constructor(
         viewModelScope.launch {
             repository.setFavorite(appId, !current.isFavorite)
         }
+    }
+
+    /**
+     * Открыть полноэкранный просмотр снимков, начиная с [index].
+     *
+     * [total] — количество снимков у текущего приложения; запоминается, чтобы
+     * кнопки «Предыдущий»/«Следующий» не выходили за границы. Если снимков нет
+     * ([total] <= 0), просмотр не открывается.
+     */
+    fun openScreenshotViewer(index: Int, total: Int) {
+        if (total <= 0) return
+        _viewerState.value = ScreenshotViewerState(
+            isOpen = true,
+            currentIndex = index.coerceIn(0, total - 1),
+            totalCount = total
+        )
+    }
+
+    /** «Следующий»: увеличиваем индекс, но не заходим за последний снимок. */
+    fun nextScreenshot() {
+        _viewerState.update {
+            if (it.isOpen && it.currentIndex < it.totalCount - 1) {
+                it.copy(currentIndex = it.currentIndex + 1)
+            } else {
+                it
+            }
+        }
+    }
+
+    /** «Предыдущий»: уменьшаем индекс, но не заходим за первый снимок. */
+    fun previousScreenshot() {
+        _viewerState.update {
+            if (it.isOpen && it.currentIndex > 0) {
+                it.copy(currentIndex = it.currentIndex - 1)
+            } else {
+                it
+            }
+        }
+    }
+
+    /** «Закрыть» / системный «Назад»: сворачиваем просмотр и сбрасываем состояние. */
+    fun closeScreenshotViewer() {
+        _viewerState.value = ScreenshotViewerState()
     }
 
     /**
