@@ -12,6 +12,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.mobile.startapp.R
 import ru.mobile.startapp.domain.App
+import ru.mobile.startapp.presentation.screenshots
 
 /**
  * Связка экрана карточки с ViewModel.
@@ -27,10 +28,15 @@ fun AppDetailRoute(
 ) {
     val viewModel: AppDetailViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val viewerState by viewModel.viewerState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val currentState by rememberUpdatedState(uiState)
+
+    // Снимки подбираются слоем представления по id приложения (каталог с сервера
+    // их не отдаёт) — тот же приём, что и для иконки через App.icon().
+    val screenshots = (uiState as? AppDetailUiState.Content)?.app?.screenshots().orEmpty()
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -59,6 +65,14 @@ fun AppDetailRoute(
         onWishlistClick = viewModel::toggleWishlist,
         onFavoriteClick = viewModel::toggleFavorite,
         onBack = onBack,
+        screenshots = screenshots,
+        viewerState = viewerState,
+        onScreenshotClick = { index ->
+            viewModel.openScreenshotViewer(index, screenshots.size)
+        },
+        onViewerNext = viewModel::nextScreenshot,
+        onViewerPrevious = viewModel::previousScreenshot,
+        onViewerClose = viewModel::closeScreenshotViewer,
         modifier = modifier
     )
 }

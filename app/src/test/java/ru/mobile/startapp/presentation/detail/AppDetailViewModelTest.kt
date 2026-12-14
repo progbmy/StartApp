@@ -367,4 +367,91 @@ class AppDetailViewModelTest {
 
         assertEquals(InstallState.Installed, viewModel.content().installState)
     }
+
+    // === Полноэкранный просмотр снимков (ДЗ-8) ===
+
+    @Test
+    fun viewer_opensAtGivenIndexAndRemembersTotal() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.openScreenshotViewer(index = 1, total = 4)
+
+        val state = viewModel.viewerState.value
+        assertTrue("просмотр должен быть открыт", state.isOpen)
+        assertEquals(1, state.currentIndex)
+        assertEquals(4, state.totalCount)
+    }
+
+    @Test
+    fun viewer_openWithZeroTotalDoesNotOpen() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.openScreenshotViewer(index = 0, total = 0)
+
+        assertFalse("при отсутствии снимков просмотр не открывается", viewModel.viewerState.value.isOpen)
+    }
+
+    @Test
+    fun viewer_openClampsIndexToBounds() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.openScreenshotViewer(index = 99, total = 3)
+
+        assertEquals("индекс не должен выходить за последний снимок", 2, viewModel.viewerState.value.currentIndex)
+    }
+
+    @Test
+    fun viewer_nextIncrementsUntilLast() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.openScreenshotViewer(index = 0, total = 3)
+
+        viewModel.nextScreenshot()
+        assertEquals(1, viewModel.viewerState.value.currentIndex)
+
+        viewModel.nextScreenshot()
+        assertEquals(2, viewModel.viewerState.value.currentIndex)
+
+        viewModel.nextScreenshot() // на последнем снимке — за границу не выходим
+        assertEquals(2, viewModel.viewerState.value.currentIndex)
+    }
+
+    @Test
+    fun viewer_previousDecrementsUntilFirst() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.openScreenshotViewer(index = 2, total = 3)
+
+        viewModel.previousScreenshot()
+        assertEquals(1, viewModel.viewerState.value.currentIndex)
+
+        viewModel.previousScreenshot()
+        assertEquals(0, viewModel.viewerState.value.currentIndex)
+
+        viewModel.previousScreenshot() // на первом снимке — ниже нуля не уходим
+        assertEquals(0, viewModel.viewerState.value.currentIndex)
+    }
+
+    @Test
+    fun viewer_closeResetsState() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.openScreenshotViewer(index = 1, total = 4)
+
+        viewModel.closeScreenshotViewer()
+
+        val state = viewModel.viewerState.value
+        assertFalse(state.isOpen)
+        assertEquals(0, state.currentIndex)
+        assertEquals(0, state.totalCount)
+    }
+
+    @Test
+    fun viewer_nextPreviousDoNothingWhenClosed() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.nextScreenshot()
+        viewModel.previousScreenshot()
+
+        val state = viewModel.viewerState.value
+        assertFalse(state.isOpen)
+        assertEquals(0, state.currentIndex)
+    }
 }
